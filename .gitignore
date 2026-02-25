@@ -1,0 +1,20 @@
+# Node
+node_modules/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Cloudflare local state
+.wrangler/
+
+# env
+.dev.vars
+.env
+.env.*
+!.env.example
+
+# editor/os
+.vscode/
+.DS_Store
