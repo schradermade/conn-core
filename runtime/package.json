@@ -1,5 +1,12 @@
 {
+  "name": "conn-core-runtime",
+  "private": true,
+  "scripts": {
+    "check": "node --input-type=module -e \"import('./infra/cloudflare/worker.js').then(()=>console.log('runtime worker import ok'))\"",
+    "dev:local": "wrangler dev --local"
+  },
   "dependencies": {
     "zod": "^4.3.6"
-  }
+  },
+  "type": "module"
 }

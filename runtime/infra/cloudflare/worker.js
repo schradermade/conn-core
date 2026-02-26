@@ -2,15 +2,7 @@ import { z } from 'zod';
 import { createSyncRun, completeSyncRun, logSyncError } from './state.js';
 
 /**
- * Cloudflare Worker entrypoint for Google Drive connector control plane.
- *
- * Expected bindings (wrangler.toml):
- * - env.STATE_DB (D1Database)
- * - env.RAW_PAYLOADS (R2Bucket)
- * - env.SYNC_QUEUE (Queue)
- * - env.ENV (string)
- * - env.LOG_LEVEL (string)
- * - env.ADMIN_TOKEN (secret)
+ * Cloudflare Worker runtime entrypoint for connector sync execution.
  */
 
 const routes = new Map([
@@ -18,6 +10,7 @@ const routes = new Map([
   ['POST /sync', withAuth(enqueueSync)],
 ]);
 
+// Contract-aligned shape for sync trigger messages (sync_request.v1).
 const SyncRequestSchema = z.object({
   source: z.string().min(1),
   type: z.enum(['full_sync', 'incremental_sync']),
@@ -36,7 +29,7 @@ export default {
     try {
       return await handler({ request, env, ctx, url });
     } catch (err) {
-      console.error('unhandled error', err);
+      console.error('unhandled_error', err);
       return json({ ok: false, error: 'internal_error' }, 500);
     }
   },
@@ -45,30 +38,29 @@ export default {
     for (const msg of batch.messages) {
       const parsed = SyncRequestSchema.safeParse(msg.body);
       if (!parsed.success) {
-        console.error('invalid_queue_message', z.treeifyError(parsed.error), {
+        console.error('invalid_queue_message', parsed.error.flatten(), {
           message: msg.body,
         });
         msg.ack();
         continue;
       }
-      const body = parsed.data;
 
+      const body = parsed.data;
       const runId = crypto.randomUUID();
       const now = new Date().toISOString();
-      const tenantId = body?.tenant_id ?? 'default';
-      const runType = body?.type === 'full_sync' ? 'full' : 'incremental';
+      const runType = body.type === 'full_sync' ? 'full' : 'incremental';
 
       try {
         await createSyncRun(env, {
           runId,
-          tenantId,
+          tenantId: body.tenant_id,
           source: body.source,
           runType,
           startedAt: now,
         });
 
-        // Placeholder for actual sync execution
-        console.log('queue message', JSON.stringify(body));
+        // Placeholder for adapter execution dispatch.
+        console.log('queue_message', JSON.stringify(body));
 
         await completeSyncRun(env, {
           runId,
@@ -84,7 +76,7 @@ export default {
         try {
           await logSyncError(env, {
             runId,
-            tenantId,
+            tenantId: body.tenant_id,
             source: body.source,
             objectId: null,
             stage: 'queue_consumer',
@@ -94,7 +86,7 @@ export default {
             createdAt: new Date().toISOString(),
           });
         } catch (logErr) {
-          console.error('logSyncError_failed', logErr);
+          console.error('log_sync_error_failed', logErr);
         }
 
         try {
@@ -107,7 +99,7 @@ export default {
             endedAt: new Date().toISOString(),
           });
         } catch (completeErr) {
-          console.error('completeSyncRun_failed', completeErr);
+          console.error('complete_sync_run_failed', completeErr);
         }
 
         console.error('queue_processing_error', err);
@@ -119,49 +111,41 @@ export default {
 
 async function healthz({ env }) {
   return json(
-      {
-        ok: true,
-        service: 'connector-runtime',
-        env: env.ENV ?? 'unknown',
-        ts: new Date().toISOString(),
-      },
+    {
+      ok: true,
+      service: 'connector-runtime',
+      env: env.ENV ?? 'unknown',
+      ts: new Date().toISOString(),
+    },
     200,
   );
 }
 
 async function enqueueSync({ request, env }) {
-  // parse body
   let body;
   try {
     body = await request.json();
   } catch (error) {
-    return json(
-      { ok: false, error: 'invalid_json', details: toErrorLog(error) },
-      400,
-    );
+    return json({ ok: false, error: 'invalid_json', details: toErrorLog(error) }, 400);
   }
 
   const parsed = SyncRequestSchema.safeParse(body);
-
-  // validate guard
   if (!parsed.success) {
     return json(
       {
         ok: false,
         error: 'invalid_request',
-        details: z.treeifyError(parsed.error),
+        details: parsed.error.flatten(),
       },
       400,
     );
   }
 
-  // construct payload
   const payload = {
     ...parsed.data,
     requested_at: parsed.data.requested_at ?? new Date().toISOString(),
   };
 
-  // queue publish
   await env.SYNC_QUEUE.send(payload);
 
   return json(
@@ -203,39 +187,3 @@ function toErrorLog(err) {
   }
   return { message: String(err) };
 }
-
-// async function enqueueIncrementalSync({ env, url }) {
-//   const tenantId = url.searchParams.get('tenant_id') ?? 'default';
-//   await env.SYNC_QUEUE.send({
-//     type: 'incremental_sync',
-//     tenant_id: tenantId,
-//     requested_at: new Date().toISOString(),
-//   });
-
-//   return json(
-//     {
-//       ok: true,
-//       enqueued: 'incremental_sync',
-//       tenant_id: tenantId,
-//     },
-//     202,
-//   );
-// }
-
-// async function enqueueFullSync({ env, url }) {
-//   const tenantId = url.searchParams.get('tenant_id') ?? 'default';
-//   await env.SYNC_QUEUE.send({
-//     type: 'full_sync',
-//     tenant_id: tenantId,
-//     requested_at: new Date().toISOString(),
-//   });
-
-//   return json(
-//     {
-//       ok: true,
-//       enqueued: 'incremental_sync',
-//       tenant_id: tenantId,
-//     },
-//     202,
-//   );
-// }

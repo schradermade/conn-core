@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 jobs:
-  runtime-import:
+  runtime-check:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: '20'
       - run: npm ci
-      - run: node --input-type=module -e "import('./infra/cloudflare/worker.js').then(()=>console.log('runtime worker import ok'))"
+      - run: npm run check
 
   orchestrator-tests:
     runs-on: ubuntu-latest

@@ -1,9 +1,11 @@
 # Orchestrator
 
-Responsible for deciding when to run sync jobs and publishing sync trigger messages.
+Source-agnostic sync orchestration module.
 
-## Scope
-- schedule policy
-- freshness/retry policy
-- dedup and lock coordination (future)
-- publish `sync_request.v1` payloads to runtime queue/API
+## Responsibilities
+- Decide when to run full vs incremental sync
+- Build trigger payloads that match `sync_request.v1`
+- Publish trigger payloads through an abstract publisher interface
+
+## Contract Dependency
+- Emits `sync_request.v1` payloads defined in `conn-contracts`

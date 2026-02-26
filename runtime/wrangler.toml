@@ -5,12 +5,12 @@ compatibility_date = "2026-02-24"
 [vars]
 ENV = "dev"
 LOG_LEVEL = "info"
-GOOGLE_OAUTH_SCOPES = "https://www.googleapis.com/auth/drive.readonly,https://www.googleapis.com/auth/drive.metadata.readonly"
+SOURCE_OAUTH_SCOPES = ""
 
 [[d1_databases]]
 binding = "STATE_DB"
 database_name = "connector_runtime_state_dev"
-database_id = "a92046e9-2c19-4cae-924f-52e2358eeaf0"
+database_id = "REPLACE_ME"
 migrations_dir = "infra/cloudflare/migrations"
 
 [[r2_buckets]]
